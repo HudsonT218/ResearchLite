@@ -1,0 +1,23 @@
+{
+  "goal_id": "optimize-fibonacci",
+  "created": "2026-04-01T00:00:00Z",
+  "last_updated": "2026-04-01T00:00:00Z",
+  "metadata": {
+    "success_criteria": [
+      "fibonacci(35) completes in under 0.1 seconds",
+      "Output matches naive recursive implementation",
+      "All existing tests pass"
+    ],
+    "eval_script": "evaluation/scorer.py",
+    "eval_version": "1.0"
+  },
+  "iterations": [],
+  "summary": {
+    "best_iteration": null,
+    "best_score": null,
+    "total_iterations": 0,
+    "improvement_trajectory": "not_started",
+    "budget_status": "0/20 compute used",
+    "recommendation": "Ready to begin"
+  }
+}

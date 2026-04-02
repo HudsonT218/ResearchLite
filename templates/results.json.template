@@ -1,0 +1,19 @@
+{
+  "goal_id": "",
+  "created": "",
+  "last_updated": "",
+  "metadata": {
+    "success_criteria": [],
+    "eval_script": "evaluation/scorer.py",
+    "eval_version": "1.0"
+  },
+  "iterations": [],
+  "summary": {
+    "best_iteration": null,
+    "best_score": null,
+    "total_iterations": 0,
+    "improvement_trajectory": "not_started",
+    "budget_status": "",
+    "recommendation": "Ready to begin"
+  }
+}

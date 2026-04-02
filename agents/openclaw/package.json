@@ -1,0 +1,28 @@
+{
+  "name": "@researchlite/openclaw-plugin",
+  "version": "0.1.0",
+  "description": "OpenClaw plugin for ResearchLite — a research and improvement loop for AI agents",
+  "type": "module",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "openclaw": {
+    "extensions": ["./dist/index.js"]
+  },
+  "scripts": {
+    "build": "tsc",
+    "dev": "tsc --watch"
+  },
+  "dependencies": {
+    "@sinclair/typebox": "^0.32.0"
+  },
+  "peerDependencies": {
+    "openclaw": "*"
+  },
+  "keywords": ["openclaw", "plugin", "research", "improvement", "loop", "ai-agent"],
+  "license": "MIT",
+  "author": "Hudson Turansky",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/hudsonturansky/ResearchLite"
+  }
+}

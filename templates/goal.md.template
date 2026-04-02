@@ -1,0 +1,26 @@
+# Goal: [Your Goal Title Here]
+
+**Objective:** [One clear sentence. What is the end state you want to achieve?]
+
+**Success Criteria:**
+- [Measurable criterion 1, e.g., "Code runs 20% faster"]
+- [Measurable criterion 2, e.g., "All tests still pass"]
+- [Measurable criterion 3 (optional)]
+
+**Context & Background:**
+[A paragraph or two explaining why this matters, any constraints, domain context, or related work the agent should know about.]
+
+**Constraints:**
+- Time limit: [e.g., 30 minutes total]
+- Compute budget: [e.g., 50 iterations max]
+- Working directory: [path]
+- Tools available: [e.g., python, bash, web search]
+
+**Initial Hypothesis:**
+[What does the agent think might work? This gets filled in during the first iteration.]
+
+---
+
+**Status:** Not Started
+**Created:** [DATE]
+**Last Updated:** [DATE]

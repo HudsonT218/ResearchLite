@@ -1,0 +1,25 @@
+{
+  "goal_id": "notification-system-architecture",
+  "created": "2026-04-01T00:00:00Z",
+  "last_updated": "2026-04-01T00:00:00Z",
+  "metadata": {
+    "success_criteria": [
+      "Covers all required components",
+      "At least 3 delivery channel integrations",
+      "Addresses 100K concurrent user scalability",
+      "At least 5 risks with mitigations",
+      "Includes cost estimation"
+    ],
+    "eval_script": "evaluation/scorer.py",
+    "eval_version": "1.0"
+  },
+  "iterations": [],
+  "summary": {
+    "best_iteration": null,
+    "best_score": null,
+    "total_iterations": 0,
+    "improvement_trajectory": "not_started",
+    "budget_status": "0/30 compute used",
+    "recommendation": "Ready to begin"
+  }
+}

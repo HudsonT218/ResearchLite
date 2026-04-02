@@ -1,0 +1,34 @@
+# ResearchLite Configuration
+# Copy this to your loop working directory as config.yaml and customize.
+
+# Budget limits (loop stops when any of these are hit)
+budgets:
+  time_minutes: 30          # Total wall-clock time
+  compute_calls: 50         # Max API calls / shell commands
+  iterations: 10            # Max loop iterations
+
+# Evaluation settings
+evaluation:
+  scorer_script: "evaluation/scorer.py"
+  timeout_seconds: 30
+  # Metric weights (optional — default is equal weight)
+  # weights:
+  #   speed_improvement: 0.5
+  #   correctness_score: 0.3
+  #   memory_usage: 0.2
+
+# Keep-or-revert decision tuning
+keep_revert:
+  improvement_threshold: 0.01   # Keep if score improves by at least this much
+  exploration_budget_fraction: 0.7  # Explore freely in first 70% of budget
+  plateau_window: 3             # Call "plateau" after this many flat iterations
+
+# State management
+state:
+  save_backups: true        # Save reverted iterations to .loop/backups/
+  git_commits: false        # Auto-commit keeps to git (requires git repo)
+
+# Logging
+logging:
+  level: "info"             # debug, info, warning, error
+  format: "text"            # text or json
