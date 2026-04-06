@@ -125,6 +125,78 @@ def evaluate(working_dir: str, goal_file: str) -> dict:
     }
 ```
 
+## Critic Hook
+
+The critic runs after the scorer and before the keep/revert decision. It validates whether a score improvement is legitimate.
+
+### Built-in Checks
+
+ResearchLite includes four heuristic checks that run automatically:
+
+| Check | What It Detects | When It Triggers |
+|-------|----------------|-----------------|
+| Suspicious jump | Improvement > 3x historical average | Likely fluke or scoring error |
+| Single-metric dependency | One metric up, others down | Unbalanced improvement |
+| Oscillation | Scores alternate up-down-up-down | Unstable approach |
+| Score ceiling | Score > 0.95 | Diminishing returns (informational) |
+
+The critic can only force a **revert** (never a keep). It acts as a safety net.
+
+### Custom Critic Scripts
+
+Create `evaluation/critic.py` to add your own validation:
+
+```python
+def critique(working_dir, current_score, previous_best, metrics, score_history):
+    """Custom validation checks.
+
+    Returns a dict with: is_valid (bool), confidence (float),
+    concerns (list), recommendation (str), reasoning (str).
+    """
+    if metrics.get("correctness", 1.0) < 0.9:
+        return {
+            "is_valid": False,
+            "confidence": 0.95,
+            "concerns": ["Correctness below 90%"],
+            "recommendation": "reject",
+            "reasoning": "Correctness regression is unacceptable",
+        }
+
+    return {
+        "is_valid": True,
+        "confidence": 0.8,
+        "concerns": [],
+        "recommendation": "accept",
+        "reasoning": "All checks passed",
+    }
+```
+
+The custom critic runs after built-in checks. Both results are considered. Configure the confidence threshold in `config.yaml`:
+
+```yaml
+critic:
+  enabled: true
+  confidence_threshold: 0.7
+  script: evaluation/critic.py
+```
+
+### How Critic and Scorer Interact
+
+```
+Scorer runs → metrics computed → overall score calculated
+    ↓
+Built-in critic checks → concerns flagged
+    ↓
+Custom critic (if exists) → additional concerns
+    ↓
+If critic says invalid AND confidence >= threshold:
+    → Force REVERT (regardless of score improvement)
+Otherwise:
+    → Normal keep/revert decision based on score
+```
+
+The critic's verdict is included in the iteration result under the `"critic"` key.
+
 ## Tips
 
 - **Test your scorer independently** before using it in a loop. Run it manually and check the output.
@@ -132,3 +204,4 @@ def evaluate(working_dir: str, goal_file: str) -> dict:
 - **Keep scorers fast.** The default timeout is 30 seconds. Long-running scorers slow down the loop.
 - **Make scores reproducible.** Avoid randomness or time-dependent scoring.
 - **Read goal.md in your scorer** if you need to adapt scoring to the specific objective.
+- **Use the critic** for hard constraints (like "correctness must stay above 90%") that the scorer's weighted average might miss.

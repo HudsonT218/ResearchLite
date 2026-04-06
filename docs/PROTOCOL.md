@@ -28,19 +28,46 @@ Based on your reading, decide what to try next. Consider:
 - How much budget remains?
 - Should you explore (try something new) or exploit (refine what works)?
 
+### 2.5. Research (Optional)
+If your agent doesn't have its own research tools, use ResearchLite's built-in providers:
+
+```bash
+researchlite research "how to optimize attention" --working-dir <path> --format json
+```
+
+Research results can inform your plan and generate hypotheses. You can also register hypotheses for future iterations:
+
+```bash
+researchlite hypothesize --working-dir <path> --title "Use sliding window attention" --impact 0.3
+```
+
+Use `researchlite suggest` to get the highest-priority pending hypothesis.
+
 ### 3. Work
 Execute your plan. This is where YOUR intelligence matters — ResearchLite doesn't do this part. Write code, do research, refine a prompt, design a system — whatever the goal requires.
 
 **Rule: One change per iteration.** Don't stack multiple changes. If you do, you won't know which one helped or hurt.
 
+If testing a specific hypothesis, pass its ID: `researchlite run --hypothesis HYP-001`
+
 ### 4. Evaluate
 Run `researchlite run --working-dir <path>`. This executes the scorer against your working directory and returns metrics.
+
+### 4.5. Critic Validation
+After scoring, the **critic hook** validates the results before the keep/revert decision. Built-in checks detect:
+
+- **Suspicious jumps:** Improvement much larger than the historical average
+- **Oscillation:** Scores alternating up-down-up-down
+- **Unbalanced metrics:** One metric driving the score while others decline
+- **Score ceiling:** Diminishing returns above 0.95
+
+The critic can force a **revert** if it detects a likely fluke (but it never forces a keep). You can write custom critic scripts in `evaluation/critic.py`.
 
 ### 5. Decide
 ResearchLite compares your score to the previous best and decides: **keep** or **revert**.
 
 - **Keep:** Your change improved things. The new state becomes the baseline.
-- **Revert:** Your change made things worse. The working directory rolls back to the last kept state.
+- **Revert:** Your change made things worse (or the critic flagged it). The working directory rolls back to the last kept state.
 
 During the exploration phase (first ~70% of budget), the threshold is lenient. During exploitation (last ~30%), only clear improvements are kept.
 
@@ -100,6 +127,25 @@ When you stop, run `researchlite report` to generate a summary.
 - Use `progress.md` as a thinking scratchpad. Write freely — it's for you.
 - Check `researchlite status` before starting work to know your budget situation.
 
+## Hypothesis Lifecycle
+
+Hypotheses progress through these statuses:
+
+```
+pending → in_progress → tested_promising
+                      → tested_neutral
+                      → tested_dead
+                      → tested_error
+```
+
+- **pending:** Registered but not yet tried
+- **in_progress:** Currently being tested in an iteration
+- **tested_promising:** Score improved significantly (delta > 0.01)
+- **tested_neutral:** No meaningful change (|delta| <= 0.01)
+- **tested_dead:** Score declined significantly (delta < -0.01)
+
+Use `researchlite backlog` to see all hypotheses and their statuses.
+
 ## File Quick Reference
 
 | File | Purpose | Who Writes It |
@@ -107,5 +153,7 @@ When you stop, run `researchlite report` to generate a summary.
 | `goal.md` | What to achieve | User / agent at init |
 | `progress.md` | What's been tried and learned | Agent each iteration |
 | `results.json` | Metrics, scores, decisions | ResearchLite |
-| `config.yaml` | Budget and tuning parameters | User at init |
+| `hypotheses.json` | Hypothesis backlog | ResearchLite |
+| `config.yaml` | Budget and tuning parameters | User / setup |
 | `evaluation/scorer.py` | How to measure success | User or default |
+| `evaluation/critic.py` | Custom validation checks | User (optional) |

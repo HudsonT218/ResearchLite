@@ -14,7 +14,20 @@ from researchlite.contracts import (
     write_progress_entry,
     write_results_entry,
 )
+from researchlite.critic import (
+    CriticVerdict,
+    load_custom_critic,
+    run_critic,
+    run_custom_critic,
+)
 from researchlite.evaluation import compute_overall_score, run_evaluation
+from researchlite.hypotheses import (
+    get_hypothesis_summary,
+    get_next_hypothesis,
+    mark_tested,
+    read_hypotheses,
+    update_hypothesis_status,
+)
 from researchlite.keep_revert import get_decision_reasoning, has_plateaued, should_keep
 
 
@@ -41,22 +54,27 @@ def run_iteration(
     iteration: Optional[int],
     config: LoopConfig,
     dry_run: bool = False,
+    hypothesis_id: Optional[str] = None,
 ) -> Dict[str, Any]:
     """Execute one iteration of the research loop.
 
     Steps:
         1. Read current state (goal, results)
-        2. Run evaluation via the scorer
-        3. Compute overall score
-        4. Decide keep or revert
-        5. Persist state (unless dry_run)
-        6. Return decision dict
+        2. If hypothesis_id provided, mark it in_progress
+        3. Run evaluation via the scorer
+        4. Compute overall score
+        4.5. Run critic checks
+        5. Decide keep or revert (critic may override to revert)
+        6. Persist state (unless dry_run)
+        7. If hypothesis_id provided, mark it with test results
+        8. Return decision dict
 
     Args:
         working_dir: Path to the loop working directory.
         iteration: The iteration number, or None to auto-increment.
         config: LoopConfig instance.
         dry_run: If True, evaluate but don't update state files.
+        hypothesis_id: Optional hypothesis ID being tested in this iteration.
 
     Returns:
         Dict with iteration result including decision, metrics, reasoning,
@@ -73,6 +91,19 @@ def run_iteration(
         # 2. Determine iteration number
         if iteration is None:
             iteration = results["summary"].get("total_iterations", 0) + 1
+
+        # 2.5. Mark hypothesis as in_progress
+        hypothesis_title = ""
+        if hypothesis_id and not dry_run:
+            try:
+                update_hypothesis_status(working_dir, hypothesis_id, "in_progress")
+                hyp_data = read_hypotheses(working_dir)
+                for h in hyp_data.get("hypotheses", []):
+                    if h["id"] == hypothesis_id:
+                        hypothesis_title = h.get("title", "")
+                        break
+            except (KeyError, Exception):
+                pass  # Non-fatal — hypothesis features are optional
 
         # 3. Run evaluation
         scorer_path = working_dir / config.scorer_script
@@ -93,6 +124,24 @@ def run_iteration(
             }
             overall_score = compute_overall_score(scorable)
 
+        # 4.5. Run critic
+        prev_for_critic = previous_best if previous_best is not None else 0.0
+        score_history = _score_history(results)
+        critic_verdict = run_critic(
+            working_dir, overall_score, prev_for_critic,
+            metrics, score_history, config,
+        )
+
+        # Try custom critic if it exists
+        custom_critic_path = working_dir / config.critic_script
+        custom_verdict = None  # type: Optional[CriticVerdict]
+        custom_critic_fn = load_custom_critic(custom_critic_path)
+        if custom_critic_fn:
+            custom_verdict = run_custom_critic(
+                custom_critic_fn, working_dir, overall_score,
+                prev_for_critic, metrics, score_history,
+            )
+
         # 5. Decide keep or revert
         config_dict = {
             "improvement_threshold": config.improvement_threshold,
@@ -107,21 +156,48 @@ def run_iteration(
             overall_score, prev_for_reasoning, decision, iteration,
         )
 
+        # Critic can only force REVERT, never force KEEP
+        critic_overrode = False
+        if decision and not critic_verdict.is_valid:
+            if critic_verdict.confidence >= config.critic_confidence_threshold:
+                decision = False
+                critic_overrode = True
+                reasoning = "Critic override: {}".format(critic_verdict.reasoning)
+
+        if decision and custom_verdict and not custom_verdict.is_valid:
+            if custom_verdict.confidence >= config.critic_confidence_threshold:
+                decision = False
+                critic_overrode = True
+                reasoning = "Custom critic override: {}".format(custom_verdict.reasoning)
+
         # 6. Persist state
+        approach_label = "Iteration {}".format(iteration)
+        if hypothesis_id:
+            approach_label = "{}: {}".format(hypothesis_id, hypothesis_title or "hypothesis")
+
         if not dry_run:
-            write_results_entry(working_dir, {
+            results_entry = {
                 "iteration": iteration,
                 "timestamp": _now_iso(),
-                "approach": "Iteration {}".format(iteration),
+                "approach": approach_label,
                 "decision": "keep" if decision else "revert",
                 "metrics": metrics,
                 "overall_score": overall_score,
                 "reasoning": reasoning,
-            })
+            }
+            if hypothesis_id:
+                results_entry["hypothesis_id"] = hypothesis_id
+
+            write_results_entry(working_dir, results_entry)
+
+            progress_focus = "Iteration {}".format(iteration)
+            if hypothesis_title:
+                progress_focus = hypothesis_title
+
             write_progress_entry(working_dir, iteration, {
                 "date": _today_str(),
-                "focus": "Iteration {}".format(iteration),
-                "what_we_tried": "Evaluation pass",
+                "focus": progress_focus,
+                "what_we_tried": approach_label,
                 "result": "Keep" if decision else "Revert",
                 "metrics": "{:.4f} (previous best: {})".format(
                     overall_score, previous_best,
@@ -129,6 +205,16 @@ def run_iteration(
                 "insights": reasoning,
                 "next_steps": "Continue iterating" if decision else "Try different approach",
             })
+
+        # 6.5. Mark hypothesis with test results
+        if hypothesis_id and not dry_run and config.hypothesis_auto_mark:
+            try:
+                mark_tested(
+                    working_dir, hypothesis_id, iteration,
+                    overall_score, prev_for_reasoning, reasoning,
+                )
+            except (KeyError, Exception):
+                pass  # Non-fatal
 
         # 7. Budget status
         updated_results = read_results(working_dir) if not dry_run else results
@@ -148,7 +234,7 @@ def run_iteration(
         else:
             recommendation = "Continue — still improving"
 
-        return {
+        result_dict = {
             "iteration": iteration,
             "decision": "keep" if decision else "revert",
             "previous_best_score": previous_best,
@@ -156,6 +242,13 @@ def run_iteration(
             "improvement": overall_score - (previous_best or 0.0),
             "metrics": metrics,
             "reasoning": reasoning,
+            "critic": {
+                "is_valid": critic_verdict.is_valid,
+                "confidence": critic_verdict.confidence,
+                "concerns": critic_verdict.concerns,
+                "recommendation": critic_verdict.recommendation,
+                "overrode_decision": critic_overrode,
+            },
             "budget_status": {
                 "iterations_used": total_iterations,
                 "iterations_budget": config.max_iterations,
@@ -163,7 +256,13 @@ def run_iteration(
                 "exhausted": exhausted,
             },
             "recommendation": recommendation,
-        }
+        }  # type: Dict[str, Any]
+
+        if hypothesis_id:
+            result_dict["hypothesis_id"] = hypothesis_id
+            result_dict["hypothesis_title"] = hypothesis_title
+
+        return result_dict
 
     except Exception as exc:
         return {
@@ -226,6 +325,44 @@ def get_loop_status(working_dir: Path) -> Dict[str, Any]:
     else:
         recommendation = "In progress"
 
+    # Approaches tried
+    approaches_tried = []
+    for it in iterations:
+        approaches_tried.append({
+            "iteration": it.get("iteration", "?"),
+            "approach": it.get("approach", ""),
+            "decision": it.get("decision", ""),
+            "score": it.get("overall_score", 0.0),
+        })
+
+    # Hypothesis summary
+    hyp_summary = {}  # type: Dict[str, Any]
+    try:
+        summary_data = get_hypothesis_summary(working_dir)
+        counts = summary_data.get("counts", {})
+        next_hyp = None
+        try:
+            next_item = get_next_hypothesis(working_dir)
+            if next_item:
+                next_hyp = {
+                    "id": next_item["id"],
+                    "title": next_item["title"],
+                    "priority": next_item["priority_score"],
+                }
+        except Exception:
+            pass
+
+        hyp_summary = {
+            "pending": counts.get("pending", 0),
+            "in_progress": counts.get("in_progress", 0),
+            "tested_promising": counts.get("tested_promising", 0),
+            "tested_neutral": counts.get("tested_neutral", 0),
+            "tested_dead": counts.get("tested_dead", 0),
+            "next_suggested": next_hyp,
+        }
+    except Exception:
+        pass
+
     return {
         "goal_title": goal.get("title", ""),
         "goal_status": goal.get("status", ""),
@@ -240,6 +377,8 @@ def get_loop_status(working_dir: Path) -> Dict[str, Any]:
         "plateaued": plateaued,
         "score_history": scores,
         "recommendation": recommendation,
+        "approaches_tried": approaches_tried,
+        "hypotheses_summary": hyp_summary,
     }
 
 
@@ -430,7 +569,7 @@ def _report_markdown(
     lines.append(recommendation if recommendation else "No recommendation available.")
     lines.append("")
     lines.append("---")
-    lines.append("*Generated by ResearchLite v0.1.0*")
+    lines.append("*Generated by ResearchLite v0.2.0*")
 
     return "\n".join(lines)
 

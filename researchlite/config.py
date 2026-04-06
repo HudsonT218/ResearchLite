@@ -32,6 +32,24 @@ class LoopConfig:
     # Logging
     log_level: str = "info"
 
+    # Research settings
+    research_provider: str = "auto"
+    research_local_dir: str = ""
+    research_tavily_api_key: str = ""
+    research_max_iterations: int = 2
+    research_max_queries: int = 3
+
+    # Critic settings
+    critic_enabled: bool = True
+    critic_confidence_threshold: float = 0.7
+    critic_script: str = "evaluation/critic.py"
+
+    # Hypothesis settings
+    hypothesis_auto_mark: bool = True
+
+    # Cost tiers
+    cost_tier: str = "standard"
+
 
 def load_config(working_dir: Path) -> LoopConfig:
     """Load config.yaml from the working directory and return a populated LoopConfig.
@@ -56,6 +74,10 @@ def load_config(working_dir: Path) -> LoopConfig:
     keep_revert = raw.get("keep_revert", {})
     state = raw.get("state", {})
     logging_cfg = raw.get("logging", {})
+    research_cfg = raw.get("research", {})
+    critic_cfg = raw.get("critic", {})
+    hypotheses_cfg = raw.get("hypotheses", {})
+    cost_cfg = raw.get("cost", {})
 
     return LoopConfig(
         time_budget_minutes=budgets.get("time_minutes", 30),
@@ -69,4 +91,14 @@ def load_config(working_dir: Path) -> LoopConfig:
         save_backups=state.get("save_backups", True),
         git_commits=state.get("git_commits", False),
         log_level=logging_cfg.get("level", "info"),
+        research_provider=research_cfg.get("provider", "auto"),
+        research_local_dir=research_cfg.get("local_dir", ""),
+        research_tavily_api_key=research_cfg.get("tavily_api_key", ""),
+        research_max_iterations=research_cfg.get("max_iterations", 2),
+        research_max_queries=research_cfg.get("max_queries_per_iteration", 3),
+        critic_enabled=critic_cfg.get("enabled", True),
+        critic_confidence_threshold=critic_cfg.get("confidence_threshold", 0.7),
+        critic_script=critic_cfg.get("script", "evaluation/critic.py"),
+        hypothesis_auto_mark=hypotheses_cfg.get("auto_mark", True),
+        cost_tier=cost_cfg.get("tier", "standard"),
     )

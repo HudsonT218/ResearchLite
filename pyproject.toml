@@ -4,7 +4,7 @@ build-backend = "setuptools.backends._legacy:_Backend"
 
 [project]
 name = "researchlite"
-version = "0.1.0"
+version = "0.2.0"
 description = "A general-purpose research and improvement loop for LLM-powered AI agents"
 readme = "README.md"
 license = {text = "MIT"}
@@ -35,6 +35,20 @@ dev = [
     "pytest>=7.0",
     "pytest-cov>=4.0",
     "ruff>=0.1.0",
+]
+research = [
+    "duckduckgo-search>=4.0",
+]
+tavily = [
+    "tavily-python>=0.3.0",
+]
+tui = [
+    "questionary>=2.0",
+]
+all = [
+    "duckduckgo-search>=4.0",
+    "tavily-python>=0.3.0",
+    "questionary>=2.0",
 ]
 
 [project.scripts]

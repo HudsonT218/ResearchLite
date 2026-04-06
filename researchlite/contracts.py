@@ -626,6 +626,28 @@ def initialize_files(working_dir: Path, goal_text: str, config: Dict[str, Any]) 
 
         config_path.write_text(config_text, encoding="utf-8")
 
+    # --- hypotheses.json ---
+    hyp_path = working_dir / "hypotheses.json"
+    if hyp_path.exists():
+        logger.warning("hypotheses.json already exists in %s, skipping", working_dir)
+    else:
+        template = _TEMPLATES_DIR / "hypotheses.json.template"
+        if template.exists():
+            shutil.copy2(template, hyp_path)
+        else:
+            hyp_data = {
+                "hypotheses": [],
+                "metadata": {
+                    "total_generated": 0,
+                    "total_tested": 0,
+                    "total_promising": 0,
+                    "total_dead": 0,
+                    "last_updated": now,
+                },
+            }
+            with open(hyp_path, "w", encoding="utf-8") as f:
+                json.dump(hyp_data, f, indent=2)
+
     # --- evaluation/scorer.py ---
     scorer_path = eval_dir / "scorer.py"
     if scorer_path.exists():
